@@ -8,9 +8,10 @@ from backend.schemas.sql_validation import RetryAttempt
 
 
 class TextToSqlRequest(BaseModel):
-    """A natural-language business question."""
+    """A natural-language business question and optional database selection."""
 
     question: str
+    connection_id: str | None = None
 
 
 class TextToSqlResponse(BaseModel):

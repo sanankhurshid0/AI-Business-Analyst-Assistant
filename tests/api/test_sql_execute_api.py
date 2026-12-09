@@ -1,3 +1,4 @@
+
 """API tests for POST /api/v1/sql/execute (Phase 8, Checkpoint 8F).
 
 Unlike ``/generate`` (see ``test_sql_api.py``), this endpoint runs the full
@@ -5,6 +6,8 @@ Checkpoint 8D validation-with-retry pipeline and then Checkpoint 8E safe
 execution, so these tests exercise the real validator and the real (SQLite)
 read-only engine — only the LLM is scripted.
 """
+
+import sqlite3
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -37,6 +40,21 @@ def seeded_app_with(settings: Settings, seeded_engine: Engine, **overrides: obje
     """A seeded app built with one or more settings overridden (e.g. a small row limit)."""
     url = seeded_engine.url.render_as_string(hide_password=False)
     return create_app(settings.model_copy(update={"database_url": url, **overrides}))
+
+
+def create_sqlite_database() -> bytes:
+    """Create a small SQLite database for connection-selection tests."""
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.execute(
+            "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO customers (id, name) VALUES (1, 'Test Customer')"
+        )
+        return connection.serialize()
+    finally:
+        connection.close()
 
 
 def structured_spec(spec: QuerySpec) -> StructuredResponse[QuerySpec]:
@@ -84,6 +102,68 @@ def test_execute_validates_and_runs_the_sql_returning_real_rows(seeded_app: Fast
         + body["execution_latency_ms"]
         - 0.5
     )
+
+
+# -- Selected database connection -----------------------------------------------------
+
+
+def test_execute_uses_the_selected_database_connection(seeded_app: FastAPI) -> None:
+    spec = QuerySpec(metric="customer_count")
+    proposal = SqlGeneration(
+        sql="SELECT COUNT(*) AS total FROM customers",
+        assumptions=[],
+        explanation="Counts customers in the selected database.",
+    )
+    client = use(
+        seeded_app,
+        ScriptedProvider([structured_spec(spec), structured_sql(proposal)]),
+    )
+
+    upload_response = client.post(
+        "/api/v1/databases/upload",
+        data={"name": "Customers database"},
+        files={
+            "file": (
+                "customers.db",
+                create_sqlite_database(),
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert upload_response.status_code == 201
+    connection_id = upload_response.json()["connection_id"]
+
+    response = client.post(
+        "/api/v1/sql/execute",
+        json={
+            "question": "How many customers are there?",
+            "connection_id": connection_id,
+        },
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["sql"] == proposal.sql
+    assert body["result"]["columns"] == ["total"]
+    assert body["result"]["row_count"] == 1
+    assert body["result"]["rows"][0]["total"] == 1
+    assert body["result"]["truncated"] is False
+
+
+def test_execute_returns_404_for_an_unknown_connection_id(seeded_app: FastAPI) -> None:
+    client = use(seeded_app, ScriptedProvider([]))
+
+    response = client.post(
+        "/api/v1/sql/execute",
+        json={
+            "question": "How many customers are there?",
+            "connection_id": "unknown-connection-id",
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
 
 
 # -- Retry: a rejected proposal is retried, not executed -------------------------------
