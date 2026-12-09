@@ -875,7 +875,7 @@ async def test_multi_kpi_question_computes_multiple_kpis(seeded_engine: Engine) 
                         "SELECT "
                         "SUM(revenue) AS total_revenue, "
                         "SUM(profit) AS total_profit, "
-                        "SUM(profit) * 1.0 / SUM(revenue) AS profit_margin "
+                        "SUM(profit) / SUM(revenue) AS profit_margin "
                         "FROM sales"
                     ),
                     assumptions=[],
@@ -886,7 +886,9 @@ async def test_multi_kpi_question_computes_multiple_kpis(seeded_engine: Engine) 
     )
     service = _service(seeded_engine, provider)
 
-    response = await service.run("What is our total revenue, total profit, and profit margin?")
+    response = await service.run(
+        "What is our total revenue, total profit, and profit margin?"
+    )
 
     assert response.analysis.kind == "multi_kpi"
     assert response.analysis.kpis is not None
@@ -895,17 +897,58 @@ async def test_multi_kpi_question_computes_multiple_kpis(seeded_engine: Engine) 
     revenue, profit, margin = response.analysis.kpis
     assert (revenue.operation, revenue.column) == ("sum", "total_revenue")
     assert (profit.operation, profit.column) == ("sum", "total_profit")
-    # The ratio is labelled from the validated SQL's own SUM(profit) / SUM(revenue),
-    # and its value is the one the database computed, not re-derived here.
     assert (margin.operation, margin.column) == ("ratio", "profit/revenue")
     assert revenue.value > 0
     assert margin.value == pytest.approx(profit.value / revenue.value)
 
     assert response.analysis.kpi is None
     assert response.query_count == 1
-    # Mixed units (currency and a ratio) are never forced into one chart.
     assert response.chart is None
     assert any("chart" in limitation.lower() for limitation in response.limitations)
+
+
+async def test_multi_kpi_percentage_scaled_ratio_is_normalized(
+    seeded_engine: Engine,
+) -> None:
+    provider = ScriptedProvider(
+        [
+            structured_spec(
+                QuerySpec(
+                    metric="revenue",
+                    metrics=["revenue", "profit", "profit_margin"],
+                    question_type="lookup",
+                )
+            ),
+            structured_sql(
+                SqlGeneration(
+                    sql=(
+                        "SELECT "
+                        "SUM(revenue) AS total_revenue, "
+                        "SUM(profit) AS total_profit, "
+                        "(SUM(profit) / SUM(revenue)) * 100 AS profit_margin "
+                        "FROM sales"
+                    ),
+                    assumptions=[],
+                    explanation="Total revenue, total profit, and percentage profit margin.",
+                )
+            ),
+        ]
+    )
+    service = _service(seeded_engine, provider)
+
+    response = await service.run(
+        "What are our total revenue, total profit, and profit margin?"
+    )
+
+    assert response.analysis.kind == "multi_kpi"
+    assert response.analysis.kpis is not None
+    assert len(response.analysis.kpis) == 3
+
+    revenue, profit, margin = response.analysis.kpis
+    assert (revenue.operation, revenue.column) == ("sum", "total_revenue")
+    assert (profit.operation, profit.column) == ("sum", "total_profit")
+    assert (margin.operation, margin.column) == ("ratio", "profit/revenue")
+    assert margin.value == pytest.approx(profit.value / revenue.value)
 
 
 async def test_single_entry_metrics_list_still_uses_the_single_kpi_path(

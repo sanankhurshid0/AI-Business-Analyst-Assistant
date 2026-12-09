@@ -1,3 +1,4 @@
+
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,8 +16,15 @@ describe('App routing', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('heading', { name: 'Chat' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Schema Explorer' })).toHaveAttribute('href', '/schema')
+
+    expect(
+      screen.getByRole('heading', { name: 'AI Analyst Workspace' }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('link', { name: 'Schema Explorer' }),
+    ).toHaveAttribute('href', '/schema')
+
     expect(await screen.findByText('Backend offline')).toBeInTheDocument()
     unmount()
 
@@ -25,7 +33,10 @@ describe('App routing', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('heading', { name: 'Page not found' }),
+    ).toBeInTheDocument()
   })
 
   it('has a Dashboards nav link and registers both dashboard routes', async () => {
@@ -39,7 +50,11 @@ describe('App routing', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('link', { name: 'Dashboards' })).toHaveAttribute('href', '/dashboards')
+
+    expect(
+      screen.getByRole('link', { name: 'Dashboards' }),
+    ).toHaveAttribute('href', '/dashboards')
+
     first.unmount()
 
     const second = render(
@@ -47,7 +62,11 @@ describe('App routing', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('heading', { name: 'Dashboards' })).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('heading', { name: 'My Dashboards', level: 1 }),
+    ).toBeInTheDocument()
+
     second.unmount()
 
     render(
@@ -55,6 +74,9 @@ describe('App routing', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('link', { name: 'Back to dashboards' })).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('link', { name: 'Back to dashboards' }),
+    ).toBeInTheDocument()
   })
 })

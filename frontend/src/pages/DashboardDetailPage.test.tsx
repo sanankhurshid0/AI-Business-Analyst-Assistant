@@ -89,7 +89,7 @@ describe('DashboardDetailPage', () => {
     getDashboardApi.mockResolvedValue(detail({ widgets: [] }))
     renderAt('/dashboards/1')
 
-    expect(await screen.findByText(/no widgets yet/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no insights saved yet/i)).toBeInTheDocument()
     expect(run).not.toHaveBeenCalled()
   })
 

@@ -115,7 +115,7 @@ describe('ChatPage', () => {
 
     await user.type(screen.getByLabelText('Ask a business question'), 'Total revenue{Enter}')
 
-    expect(screen.getByText('Thinking…')).toBeInTheDocument()
+    expect(screen.getByText('Your analyst is thinking...')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
 
     resolveRequest(buildAnalysisResponse())
@@ -147,7 +147,7 @@ describe('ChatPage', () => {
     expect(await screen.findByText('The assistant is not connected yet.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /new chat/i }))
-    expect(screen.getByText(/ask a question about your sales data/i)).toBeInTheDocument()
+    expect(screen.getByText(/your business data, understood/i)).toBeInTheDocument()
   })
 
   it('does not render raw HTML from the assistant', async () => {

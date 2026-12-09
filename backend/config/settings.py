@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     log_json: bool = False
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     database_url: str = "sqlite:///./datasets/retail.db"
+    database_upload_dir: str = "./datasets/uploads"
+    database_upload_max_size_bytes: int = Field(
+        default=50 * 1024 * 1024,
+        ge=1,
+    )
 
     # LLM: which provider to use and how calls are protected (see docs/llm-gateway.md).
     llm_provider: LLMProviderName = "gemini"

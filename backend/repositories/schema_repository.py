@@ -1,9 +1,5 @@
-"""Schema discovery: inspect a live database and add business definitions.
 
-Structure (tables, columns, keys, constraints, indexes) always comes from the
-database itself. Descriptions come from the ORM models, because SQLite cannot
-store comments and PostgreSQL only stores column ones.
-"""
+"""Schema discovery: inspect a live database and add business definitions."""
 
 import logging
 from inspect import getdoc
@@ -26,31 +22,40 @@ from backend.schemas.schema_info import (
 
 logger = logging.getLogger(__name__)
 
-# Bookkeeping and application-internal tables that are not part of the
-# business schema: never shown in the Schema Explorer, never sent to the LLM
-# as schema context, and never queryable through Text-to-SQL. Phase 11's
-# dashboards/dashboard_widgets tables store this app's own saved-question
-# configuration, not retail data, so they are excluded the same way
-# alembic_version always has been.
-EXCLUDED_TABLES = frozenset({"alembic_version", "dashboards", "dashboard_widgets"})
+EXCLUDED_TABLES = frozenset(
+    {"alembic_version", "dashboards", "dashboard_widgets"}
+)
 
 
 class SchemaRepository:
     """Reads the structure of the connected database."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        excluded_tables: frozenset[str] = EXCLUDED_TABLES,
+    ) -> None:
         self._engine = engine
+        self._excluded_tables = excluded_tables
 
     def discover(self) -> DatabaseSchema:
-        """Inspect the database. Raises ``ServiceUnavailableError`` if it cannot be read."""
+        """Inspect the database and exclude configured internal tables."""
         try:
             inspector = inspect(self._engine)
-            names = sorted(set(inspector.get_table_names()) - EXCLUDED_TABLES)
+            names = sorted(
+                set(inspector.get_table_names()) - self._excluded_tables
+            )
             descriptions = _table_descriptions()
-            tables = [_describe_table(inspector, name, descriptions.get(name)) for name in names]
+            tables = [
+                _describe_table(inspector, name, descriptions.get(name))
+                for name in names
+            ]
         except SQLAlchemyError as exc:
             logger.error("schema discovery failed", exc_info=True)
-            raise ServiceUnavailableError("The database schema could not be read.") from exc
+            raise ServiceUnavailableError(
+                "The database schema could not be read."
+            ) from exc
 
         return DatabaseSchema(
             dialect=self._engine.dialect.name,
@@ -70,15 +75,26 @@ def _table_descriptions() -> dict[str, str]:
     return descriptions
 
 
-def _describe_table(inspector: Inspector, name: str, description: str | None) -> TableInfo:
+def _describe_table(
+    inspector: Inspector,
+    name: str,
+    description: str | None,
+) -> TableInfo:
     model_table = Base.metadata.tables.get(name)
-    primary_key = list(inspector.get_pk_constraint(name).get("constrained_columns") or [])
+    primary_key = list(
+        inspector.get_pk_constraint(name).get("constrained_columns") or []
+    )
 
     columns: list[ColumnInfo] = []
     for column in inspector.get_columns(name):
         comment = column.get("comment")
-        if not comment and model_table is not None and column["name"] in model_table.columns:
+        if (
+            not comment
+            and model_table is not None
+            and column["name"] in model_table.columns
+        ):
             comment = model_table.columns[column["name"]].comment
+
         columns.append(
             ColumnInfo(
                 name=column["name"],
@@ -107,13 +123,20 @@ def _describe_table(inspector: Inspector, name: str, description: str | None) ->
             for unique in inspector.get_unique_constraints(name)
         ],
         check_constraints=[
-            CheckConstraintInfo(name=check.get("name"), expression=check["sqltext"])
+            CheckConstraintInfo(
+                name=check.get("name"),
+                expression=check["sqltext"],
+            )
             for check in inspector.get_check_constraints(name)
         ],
         indexes=[
             IndexInfo(
                 name=index["name"] or "",
-                columns=[column for column in index["column_names"] if column is not None],
+                columns=[
+                    column
+                    for column in index["column_names"]
+                    if column is not None
+                ],
                 unique=bool(index["unique"]),
             )
             for index in inspector.get_indexes(name)

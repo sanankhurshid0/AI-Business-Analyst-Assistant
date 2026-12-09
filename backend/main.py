@@ -4,10 +4,10 @@ Run locally with::
 
     uvicorn backend.main:create_app --factory --reload
 """
-
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +19,7 @@ from backend.api.router import api_router
 from backend.config import Settings, get_settings
 from backend.core.logging_config import configure_logging
 from backend.dashboards import DashboardService
+from backend.database.connection_manager import DatabaseConnectionManager
 from backend.database.engine import create_db_engine, create_session_factory
 from backend.llm import create_llm_provider
 from backend.middleware.error_handlers import register_exception_handlers
@@ -44,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         },
     )
     yield
+    app.state.connection_manager.dispose_all()
     app.state.engine.dispose()
     app.state.read_only_engine.dispose()
     logger.info("application shutdown")
@@ -56,6 +58,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
     app.state.settings = settings
+    app.state.connection_manager = DatabaseConnectionManager(
+        upload_dir=Path(settings.database_upload_dir),
+        max_upload_size_bytes=settings.database_upload_max_size_bytes,
+    )
 
     # Composition root: build the object graph once and share it through app.state.
     engine = create_db_engine(settings.database_url)

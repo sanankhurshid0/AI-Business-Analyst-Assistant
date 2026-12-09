@@ -75,3 +75,10 @@ class TablePreview(BaseModel):
     columns: list[str]
     rows: list[dict[str, Any]]
     limit: int
+
+class DatabaseConnectionInfo(BaseModel):
+    """Safe public information about a registered analytics database."""
+
+    connection_id: str
+    name: str
+    dialect: str

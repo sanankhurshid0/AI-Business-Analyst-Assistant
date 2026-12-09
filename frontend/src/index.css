@@ -1,112 +1,205 @@
+
 @import 'tailwindcss';
 
 @custom-variant dark (&:is(.dark *));
 
+/* ========================================
+   AI BUSINESS ANALYST — DESIGN SYSTEM
+   Lime / Charcoal / Warm White
+======================================== */
+
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.205 0 0);
+  --radius: 0.875rem;
+
+  /* Main surfaces */
+  --background: oklch(0.975 0.008 105);
+  --foreground: oklch(0.19 0.015 265);
+
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.205 0 0);
-  --primary: oklch(0.457 0.24 277);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.955 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.955 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.94 0.02 277);
-  --accent-foreground: oklch(0.3 0.1 277);
-  --destructive: oklch(0.577 0.245 27);
-  --success: oklch(0.55 0.15 150);
-  --warning: oklch(0.65 0.16 70);
-  --border: oklch(0.9 0 0);
-  --input: oklch(0.9 0 0);
-  --ring: oklch(0.6 0.15 277);
+  --card-foreground: oklch(0.19 0.015 265);
+
+  /* Brand */
+  --primary: oklch(0.89 0.24 125);
+  --primary-foreground: oklch(0.19 0.015 265);
+
+  /* Secondary surfaces */
+  --secondary: oklch(0.95 0.012 110);
+  --secondary-foreground: oklch(0.24 0.015 265);
+
+  --muted: oklch(0.95 0.008 105);
+  --muted-foreground: oklch(0.52 0.015 265);
+
+  --accent: oklch(0.94 0.10 125);
+  --accent-foreground: oklch(0.25 0.04 140);
+
+  /* Status */
+  --destructive: oklch(0.58 0.22 27);
+  --success: oklch(0.62 0.16 145);
+  --warning: oklch(0.72 0.15 75);
+
+  /* Borders and focus */
+  --border: oklch(0.90 0.012 105);
+  --input: oklch(0.90 0.012 105);
+  --ring: oklch(0.78 0.19 125);
+
+  /* Custom brand colours */
+  --brand-lime: #B7FF59;
+  --brand-lime-dark: #91D936;
+  --brand-charcoal: #191C19;
+  --brand-sidebar: #171A18;
+  --brand-surface: #F7F8F4;
 }
 
+/* Dark mode */
 .dark {
-  --background: oklch(0.16 0 0);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.2 0 0);
-  --card-foreground: oklch(0.96 0 0);
-  --primary: oklch(0.62 0.2 277);
-  --primary-foreground: oklch(0.14 0 0);
-  --secondary: oklch(0.27 0 0);
-  --secondary-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.27 0 0);
-  --muted-foreground: oklch(0.72 0 0);
-  --accent: oklch(0.3 0.05 277);
-  --accent-foreground: oklch(0.95 0.02 277);
+  --background: oklch(0.16 0.008 150);
+  --foreground: oklch(0.96 0.008 105);
+
+  --card: oklch(0.20 0.008 150);
+  --card-foreground: oklch(0.96 0.008 105);
+
+  --primary: oklch(0.89 0.24 125);
+  --primary-foreground: oklch(0.19 0.015 265);
+
+  --secondary: oklch(0.26 0.01 150);
+  --secondary-foreground: oklch(0.94 0.008 105);
+
+  --muted: oklch(0.25 0.01 150);
+  --muted-foreground: oklch(0.70 0.01 150);
+
+  --accent: oklch(0.31 0.07 130);
+  --accent-foreground: oklch(0.94 0.10 125);
+
   --destructive: oklch(0.7 0.19 22);
   --success: oklch(0.72 0.17 150);
   --warning: oklch(0.78 0.15 75);
+
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.6 0.15 277);
+  --ring: oklch(0.78 0.19 125);
 }
 
+/* Tailwind theme mapping */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/* Base styles */
 @layer base {
   * {
     @apply border-border;
   }
+
   html,
   body,
   #root {
+    min-height: 100%;
     height: 100%;
   }
+
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system,
+      BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: #B7FF59;
+    color: #191C19;
   }
 }
 
-/* SQL syntax highlighting (highlight.js token classes) */
+/* Brand utilities */
+@layer utilities {
+  .brand-lime {
+    background-color: var(--brand-lime);
+    color: var(--brand-charcoal);
+  }
+
+  .brand-sidebar {
+    background-color: var(--brand-sidebar);
+    color: white;
+  }
+
+  .brand-surface {
+    background-color: var(--brand-surface);
+  }
+
+  .brand-shadow {
+    box-shadow: 0 8px 30px rgb(25 28 25 / 5%);
+  }
+}
+
+/* SQL syntax highlighting */
 .hljs-keyword,
 .hljs-built_in {
   color: oklch(0.55 0.22 300);
   font-weight: 600;
 }
+
 .hljs-string {
   color: oklch(0.5 0.14 150);
 }
+
 .hljs-number,
 .hljs-literal {
   color: oklch(0.55 0.18 50);
 }
+
 .hljs-comment {
   color: var(--muted-foreground);
   font-style: italic;
 }
+
 .dark .hljs-keyword,
 .dark .hljs-built_in {
   color: oklch(0.78 0.15 300);
 }
+
 .dark .hljs-string {
   color: oklch(0.8 0.14 150);
 }
+
 .dark .hljs-number,
 .dark .hljs-literal {
   color: oklch(0.82 0.13 60);

@@ -1,4 +1,6 @@
-import { BookmarkPlus, Info } from 'lucide-react'
+
+
+import { BookmarkPlus, Info, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { AnalysisResultView } from '@/components/analysis/AnalysisResultView'
 import { MarkdownContent } from '@/components/chat/MarkdownContent'
@@ -12,15 +14,14 @@ import type { ChatMessage } from '@/store/chatStore'
 export function ChatMessageItem({ message }: { message: ChatMessage }) {
   const { role, content, sql, analysis } = message
   const [dialogOpen, setDialogOpen] = useState(false)
-  // A message is worth saving as a dashboard widget only when it carries a
-  // deterministic analysis - an "unsupported" result has nothing a saved
-  // widget could usefully re-run.
+
+  // Only deterministic analysis results can be saved as dashboard widgets.
   const canAddToDashboard = Boolean(analysis) && analysis?.analysis.kind !== 'unsupported'
 
   if (role === 'user') {
     return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
+      <div className="flex justify-end py-2">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md border border-[#A5ED48] bg-[#B7FF59] px-5 py-3 text-sm leading-7 text-[#191C19] shadow-sm whitespace-pre-wrap">
           {content}
         </div>
       </div>
@@ -28,29 +29,54 @@ export function ChatMessageItem({ message }: { message: ChatMessage }) {
   }
 
   return (
-    <div className="flex justify-start">
+    <div className="flex items-start justify-start gap-3 py-3">
+      {role === 'assistant' && (
+        <div className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF8D9] text-[#527D20]">
+          <Sparkles className="size-4" aria-hidden="true" />
+        </div>
+      )}
+
+      {role === 'system' && (
+        <div className="mt-1 flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+          <Info className="size-4" aria-label="Notice" role="img" />
+        </div>
+      )}
+
       <div
         className={cn(
-          'max-w-[85%] rounded-2xl rounded-bl-sm border px-4 py-3',
-          role === 'system' ? 'border-dashed bg-muted/60 text-muted-foreground' : 'bg-card',
+          'min-w-0 w-full max-w-[min(100%,1100px)] rounded-2xl border px-5 py-4 shadow-sm',
+          role === 'system'
+            ? 'border-dashed border-border bg-muted/50 text-muted-foreground'
+            : 'border-border/80 bg-white text-foreground',
         )}
       >
-        {role === 'system' && <Info className="mb-1 size-4" aria-label="Notice" role="img" />}
         {analysis ? (
           <AnalysisResultView analysis={analysis} />
         ) : (
           <MarkdownContent content={content} />
         )}
-        {sql && <SqlPreview sql={sql} />}
+
+        {sql && (
+          <div className="mt-4 border-t border-border/70 pt-3">
+            <SqlPreview sql={sql} />
+          </div>
+        )}
+
         {canAddToDashboard && (
-          <div className="mt-2">
-            <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
-              <BookmarkPlus aria-hidden />
+          <div className="mt-4 border-t border-border/70 pt-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDialogOpen(true)}
+              className="rounded-lg border-[#D8E8C5] text-[#527D20] hover:bg-[#F1F9E9]"
+            >
+              <BookmarkPlus aria-hidden="true" />
               Add to dashboard
             </Button>
           </div>
         )}
       </div>
+
       {dialogOpen && canAddToDashboard && analysis && (
         <AddToDashboardDialog
           onClose={() => setDialogOpen(false)}

@@ -36,6 +36,35 @@ def test_discovers_every_business_table_and_skips_bookkeeping(schema: DatabaseSc
     assert schema.dialect == "sqlite"
 
 
+def test_schema_discovery_supports_custom_exclusions(empty_engine: Engine) -> None:
+    schema = SchemaRepository(
+        empty_engine,
+        excluded_tables=frozenset({"customers"}),
+    ).discover()
+
+    table_names = {table.name for table in schema.tables}
+
+    assert "customers" not in table_names
+    assert "products" in table_names
+    assert "dashboards" in table_names
+    assert "dashboard_widgets" in table_names
+
+
+def test_schema_discovery_can_disable_default_exclusions(
+    empty_engine: Engine,
+) -> None:
+    schema = SchemaRepository(
+        empty_engine,
+        excluded_tables=frozenset(),
+    ).discover()
+
+    table_names = {table.name for table in schema.tables}
+
+    assert {"alembic_version", "dashboards", "dashboard_widgets"}.issubset(
+        table_names
+    )
+
+
 def test_discovers_primary_keys_and_column_details(schema: DatabaseSchema) -> None:
     sales = _table(schema, "sales")
     columns = {column.name: column for column in sales.columns}
@@ -100,3 +129,31 @@ def test_unreadable_database_raises_service_unavailable() -> None:
     with pytest.raises(ServiceUnavailableError):
         TableRepository(engine).sample_rows("sales", 5)
     engine.dispose()
+
+
+def test_sample_rows_support_tables_not_defined_in_orm(empty_engine: Engine) -> None:
+    """Uploaded databases can contain tables absent from application ORM models."""
+    with empty_engine.begin() as connection:
+        connection.exec_driver_sql(
+            """
+            CREATE TABLE uploaded_metrics (
+                metric_id INTEGER PRIMARY KEY,
+                metric_name TEXT NOT NULL,
+                metric_value REAL
+            )
+            """
+        )
+        connection.exec_driver_sql(
+            """
+            INSERT INTO uploaded_metrics (metric_id, metric_name, metric_value)
+            VALUES (1, 'Revenue', 12500.50)
+            """
+        )
+
+    preview = TableRepository(empty_engine).sample_rows("uploaded_metrics", 5)
+
+    assert preview.table == "uploaded_metrics"
+    assert preview.columns == ["metric_id", "metric_name", "metric_value"]
+    assert len(preview.rows) == 1
+    assert preview.rows[0]["metric_name"] == "Revenue"
+    assert preview.rows[0]["metric_value"] == 12500.50
