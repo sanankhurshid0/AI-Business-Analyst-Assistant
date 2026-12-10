@@ -3,6 +3,7 @@
 Mirrors ``test_sql_execute_api.py``'s pattern: the real validator and the real
 (SQLite) read-only engine run end to end, with only the LLM scripted.
 """
+import sqlite3
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -41,6 +42,21 @@ def seeded_app_with(settings: Settings, seeded_engine: Engine, **overrides: obje
     url = seeded_engine.url.render_as_string(hide_password=False)
     return create_app(settings.model_copy(update={"database_url": url, **overrides}))
 
+def create_uploaded_database() -> bytes:
+    """Create a small SQLite database with a table unique to this test."""
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.execute(
+            "CREATE TABLE uploaded_customers "
+            "(id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO uploaded_customers (id, name) "
+            "VALUES (1, 'Test Customer')"
+        )
+        return connection.serialize()
+    finally:
+        connection.close()
 
 def structured_spec(spec: QuerySpec) -> StructuredResponse[QuerySpec]:
     return StructuredResponse(data=spec, provider="scripted", model="test-model")
@@ -363,3 +379,72 @@ def test_sql_execute_endpoint_is_unaffected_by_the_analysis_endpoint_existing(
     body = response.json()
     assert response.status_code == 200
     assert body["result"]["columns"] == ["total"]
+
+def test_execute_uses_the_selected_database_connection(
+    seeded_app: FastAPI,
+) -> None:
+    client = use(
+        seeded_app,
+        ScriptedProvider(
+            [
+                structured_spec(
+                    QuerySpec(metric="customer_count", question_type="other")
+                ),
+                structured_sql(
+                    SqlGeneration(
+                        sql="SELECT COUNT(*) AS total FROM uploaded_customers",
+                        assumptions=[],
+                        explanation="Counts uploaded customers.",
+                    )
+                ),
+            ]
+        ),
+    )
+
+    upload_response = client.post(
+        "/api/v1/databases/upload",
+        data={"name": "Uploaded customers"},
+        files={
+            "file": (
+                "uploaded_customers.db",
+                create_uploaded_database(),
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert upload_response.status_code == 201
+    connection_id = upload_response.json()["connection_id"]
+
+    response = client.post(
+        "/api/v1/analysis/execute",
+        json={
+            "question": "How many uploaded customers are there?",
+            "connection_id": connection_id,
+        },
+    )
+
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["queries"][0]["sql"] == (
+        "SELECT COUNT(*) AS total FROM uploaded_customers"
+    )
+    assert body["analysis"]["kind"] == "unsupported"
+
+
+def test_execute_returns_404_for_an_unknown_connection_id(
+    seeded_app: FastAPI,
+) -> None:
+    client = use(seeded_app, ScriptedProvider([]))
+
+    response = client.post(
+        "/api/v1/analysis/execute",
+        json={
+            "question": "How many customers are there?",
+            "connection_id": "unknown-connection-id",
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"

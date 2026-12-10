@@ -59,4 +59,38 @@ describe('runAnalysis', () => {
       expect.objectContaining({ signal: controller.signal }),
     )
   })
+  it('sends the selected database connection ID', async () => {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(jsonResponse(buildAnalysisResponse())),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+
+  await runAnalysis('Total revenue?', undefined, 'uploaded-db-123')
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/analysis/execute',
+    expect.objectContaining({
+      body: JSON.stringify({
+        question: 'Total revenue?',
+        connection_id: 'uploaded-db-123',
+      }),
+    }),
+  )
+})
+
+it('omits connection_id when using the default database', async () => {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(jsonResponse(buildAnalysisResponse())),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+
+  await runAnalysis('Total revenue?')
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/analysis/execute',
+    expect.objectContaining({
+      body: JSON.stringify({ question: 'Total revenue?' }),
+    }),
+  )
+})
 })

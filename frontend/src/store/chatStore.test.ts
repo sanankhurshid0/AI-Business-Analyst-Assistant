@@ -23,7 +23,7 @@ describe('chat store', () => {
     await useChatStore.getState().send('  Show revenue  ')
 
     const { messages, isSending } = useChatStore.getState()
-    expect(run).toHaveBeenCalledWith('Show revenue')
+    expect(run).toHaveBeenCalledWith('Show revenue', undefined, undefined)
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant'])
     expect(messages[0]?.content).toBe('Show revenue')
     expect(messages[1]?.content).toContain('revenue')
@@ -73,4 +73,17 @@ describe('chat store', () => {
     useChatStore.getState().reset()
     expect(useChatStore.getState().messages).toEqual([])
   })
+
+  it('passes the selected database connection ID to analysis', async () => {
+  run.mockResolvedValue(buildAnalysisResponse())
+
+  await useChatStore.getState().send('Show revenue', 'uploaded-db-123')
+
+  expect(run).toHaveBeenCalledWith(
+    'Show revenue',
+    undefined,
+    'uploaded-db-123',
+  )
+  })
+   
 })

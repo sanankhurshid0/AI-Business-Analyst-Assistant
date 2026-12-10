@@ -8,10 +8,13 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { ChatMessageItem } from '@/components/chat/ChatMessageItem'
 import { Button } from '@/components/ui/button'
+import { getDatabases } from '@/services/databaseService'
+import type { DatabaseConnectionInfo } from '@/types/api'
 import { EXAMPLE_QUESTIONS } from '@/lib/exampleQuestions'
 import { useChatStore } from '@/store/chatStore'
 
@@ -22,16 +25,54 @@ export function ChatPage() {
   const isSending = useChatStore((state) => state.isSending)
   const send = useChatStore((state) => state.send)
   const reset = useChatStore((state) => state.reset)
+
+  const [databases, setDatabases] = useState<DatabaseConnectionInfo[]>([])
+  const [selectedConnectionId, setSelectedConnectionId] = useState('')
+  const [isLoadingDatabases, setIsLoadingDatabases] = useState(true)
+  const [databaseError, setDatabaseError] = useState('')
+
   const endRef = useRef<HTMLDivElement>(null)
 
+  // Keep the conversation scrolled to the latest message.
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, isSending])
 
+  // Load registered databases when the Chat Workspace opens.
+  useEffect(() => {
+    const controller = new AbortController()
+
+    getDatabases(controller.signal)
+      .then((result) => {
+        setDatabases(result)
+        setDatabaseError('')
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setDatabaseError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to load databases.',
+          )
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingDatabases(false)
+        }
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  const sendQuestion = (question: string) => {
+    void send(question, selectedConnectionId || undefined)
+  }
+
   return (
     <div className="flex h-[calc(100vh-9rem)] min-h-0 flex-col">
       {/* Chat header */}
-      <header className="flex items-center justify-between border-b border-border pb-5">
+      <header className="flex items-center justify-between gap-3 border-b border-border pb-5">
         <div>
           <div className="flex items-center gap-2">
             <span className="size-2 rounded-full bg-[#91D936]" />
@@ -39,22 +80,60 @@ export function ChatPage() {
               AI-powered analytics
             </span>
           </div>
+
           <h1 className="mt-2 text-xl font-bold tracking-tight">
             AI Analyst Workspace
           </h1>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={reset}
-          disabled={messages.length === 0}
-          className="rounded-xl"
-        >
-          <MessageSquarePlus aria-hidden />
-          New chat
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="chat-database"
+              className="hidden text-xs font-medium text-muted-foreground sm:block"
+            >
+              Database
+            </label>
+
+            <select
+              id="chat-database"
+              aria-label="Select database"
+              value={selectedConnectionId}
+              onChange={(event) => setSelectedConnectionId(event.target.value)}
+              disabled={isLoadingDatabases || isSending}
+              className="max-w-[190px] rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-foreground outline-none transition-colors focus:border-[#A6E94D] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <option value="">Default database</option>
+
+              {databases.map((database) => (
+                <option
+                  key={database.connection_id}
+                  value={database.connection_id}
+                >
+                  {database.name} ({database.dialect})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={reset}
+            disabled={messages.length === 0}
+            className="rounded-xl"
+          >
+            <MessageSquarePlus aria-hidden />
+            New chat
+          </Button>
+        </div>
       </header>
+
+      {databaseError && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          Could not load uploaded databases: {databaseError}
+        </p>
+      )}
 
       {/* Conversation */}
       <div
@@ -142,7 +221,7 @@ export function ChatPage() {
                     <button
                       key={question}
                       type="button"
-                      onClick={() => void send(question)}
+                      onClick={() => sendQuestion(question)}
                       disabled={isSending}
                       className="group flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition-all hover:border-[#A6E94D] hover:bg-[#B7FF59]/10 disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -185,7 +264,7 @@ export function ChatPage() {
       <div className="relative z-10 shrink-0 border-t border-border bg-background py-4">
         <div className="mx-auto w-full max-w-6xl">
           <ChatComposer
-            onSend={(text) => void send(text)}
+            onSend={sendQuestion}
             disabled={isSending}
           />
           <p className="mt-2 text-center text-[10px] text-muted-foreground">

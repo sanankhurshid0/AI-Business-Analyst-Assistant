@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
+
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +7,7 @@ import { EXAMPLE_QUESTIONS } from '@/lib/exampleQuestions'
 import { ChatPage } from '@/pages/ChatPage'
 import { runAnalysis } from '@/services/analysisService'
 import * as dashboardService from '@/services/dashboardService'
+import * as databaseService from '@/services/databaseService'
 import { useChatStore } from '@/store/chatStore'
 import { useDashboardStore } from '@/store/dashboardStore'
 import { buildAnalysisResponse } from '@/test/fixtures'
@@ -21,9 +23,21 @@ vi.mock('@/services/dashboardService', async (importOriginal) => ({
   addWidget: vi.fn(),
 }))
 
+vi.mock('@/services/databaseService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/databaseService')>()),
+  getDatabases: vi.fn(),
+}))
+
 const run = vi.mocked(runAnalysis)
 const listDashboardsApi = vi.mocked(dashboardService.listDashboards)
 const addWidgetApi = vi.mocked(dashboardService.addWidget)
+const getDatabasesApi = vi.mocked(databaseService.getDatabases)
+
+const uploadedDatabase = {
+  connection_id: 'uploaded-db-123',
+  name: 'Uploaded customers',
+  dialect: 'sqlite',
+}
 
 function renderPage() {
   return render(
@@ -40,6 +54,10 @@ describe('ChatPage', () => {
     run.mockReset()
     listDashboardsApi.mockReset()
     addWidgetApi.mockReset()
+    getDatabasesApi.mockReset()
+
+    getDatabasesApi.mockResolvedValue([])
+
     run.mockResolvedValue(
       buildAnalysisResponse({
         queries: [
@@ -71,13 +89,43 @@ describe('ChatPage', () => {
     expect(screen.getByRole('button', { name: /new chat/i })).toBeDisabled()
   })
 
+  it('loads uploaded databases and shows the default database initially', async () => {
+    getDatabasesApi.mockResolvedValue([uploadedDatabase])
+    renderPage()
+
+    const selector = screen.getByRole('combobox', { name: 'Select database' })
+
+    await waitFor(() => {
+      expect(within(selector).getByRole('option', { name: /Uploaded customers/ })).toBeInTheDocument()
+    })
+
+    expect(selector).toHaveValue('')
+    expect(within(selector).getByRole('option', { name: 'Default database' })).toBeInTheDocument()
+  })
+
   it('sends a starter question when it is clicked', async () => {
     renderPage()
 
     await userEvent.click(screen.getByRole('button', { name: EXAMPLE_QUESTIONS[0] as string }))
 
-    expect(run).toHaveBeenCalledWith(EXAMPLE_QUESTIONS[0])
+    expect(run).toHaveBeenCalledWith(EXAMPLE_QUESTIONS[0], undefined, undefined)
     expect(await screen.findByText(/SUM/)).toBeInTheDocument()
+  })
+
+  it('sends the selected database ID with a starter question', async () => {
+    getDatabasesApi.mockResolvedValue([uploadedDatabase])
+    const user = userEvent.setup()
+    renderPage()
+
+    const selector = await screen.findByRole('combobox', { name: 'Select database' })
+    await user.selectOptions(selector, 'uploaded-db-123')
+    await user.click(screen.getByRole('button', { name: EXAMPLE_QUESTIONS[0] as string }))
+
+    expect(run).toHaveBeenCalledWith(
+      EXAMPLE_QUESTIONS[0],
+      undefined,
+      'uploaded-db-123',
+    )
   })
 
   it('sends on Enter, clears the box, and renders the answer plus a SQL preview', async () => {
@@ -87,12 +135,27 @@ describe('ChatPage', () => {
 
     await user.type(box, 'Top customers{Enter}')
 
-    expect(run).toHaveBeenCalledWith('Top customers')
+    expect(run).toHaveBeenCalledWith('Top customers', undefined, undefined)
     expect(box).toHaveValue('')
     const log = screen.getByRole('log')
     expect(within(log).getByText('Top customers')).toBeInTheDocument()
     expect(await within(log).findByText(/SUM/)).toBeInTheDocument()
     expect(within(log).getByRole('button', { name: 'Show SQL' })).toBeInTheDocument()
+  })
+
+  it('passes the selected database ID when sending a typed question', async () => {
+    getDatabasesApi.mockResolvedValue([uploadedDatabase])
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Select database' }),
+      'uploaded-db-123',
+    )
+
+    await user.type(screen.getByLabelText('Ask a business question'), 'Top customers{Enter}')
+
+    expect(run).toHaveBeenCalledWith('Top customers', undefined, 'uploaded-db-123')
   })
 
   it('renders a results table and a chart for the answer', async () => {
@@ -102,9 +165,9 @@ describe('ChatPage', () => {
     await user.type(screen.getByLabelText('Ask a business question'), 'Total revenue{Enter}')
 
     const log = screen.getByRole('log')
-    expect(await within(log).findByText('answer')).toBeInTheDocument() // table column header
-    expect(within(log).getByText('42')).toBeInTheDocument() // table cell
-    expect(within(log).getByRole('img', { name: 'sum of revenue' })).toBeInTheDocument() // chart
+    expect(await within(log).findByText('answer')).toBeInTheDocument()
+    expect(within(log).getByText('42')).toBeInTheDocument()
+    expect(within(log).getByRole('img', { name: 'sum of revenue' })).toBeInTheDocument()
   })
 
   it('shows a loading state while the request is in flight, then the answer', async () => {

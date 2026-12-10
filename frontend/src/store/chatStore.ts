@@ -1,3 +1,4 @@
+
 import { create } from 'zustand'
 import { summarizeAnalysis } from '@/lib/analysisSummary'
 import { runAnalysis } from '@/services/analysisService'
@@ -12,9 +13,7 @@ export interface ChatMessage {
   /** SQL behind an assistant answer, shown in the SQL preview. */
   sql?: string
   /**
-   * The full Phase 9/10 analysis behind an assistant answer, when there is
-   * one - carries the results table, the chart (if any), and everything
-   * else needed to render the real answer, not just its text summary.
+   * The full Phase 9/10 analysis behind an assistant answer.
    */
   analysis?: AnalysisResponse
 }
@@ -22,7 +21,7 @@ export interface ChatMessage {
 interface ChatState {
   messages: ChatMessage[]
   isSending: boolean
-  send: (question: string) => Promise<void>
+  send: (question: string, connectionId?: string) => Promise<void>
   reset: () => void
 }
 
@@ -33,7 +32,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   isSending: false,
 
-  send: async (question) => {
+  send: async (question, connectionId) => {
     const text = question.trim()
     if (!text || get().isSending) return
 
@@ -43,8 +42,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }))
 
     try {
-      const response = await runAnalysis(text)
+      const response = await runAnalysis(text, undefined, connectionId)
       const primaryQuery = response.queries[0]
+
       set((state) => ({
         messages: [
           ...state.messages,
@@ -59,7 +59,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }))
     } catch (error) {
       const content = error instanceof Error ? error.message : 'Something went wrong.'
-      set((state) => ({ messages: [...state.messages, { id: nextId(), role: 'system', content }] }))
+
+      set((state) => ({
+        messages: [...state.messages, { id: nextId(), role: 'system', content }],
+      }))
     } finally {
       set({ isSending: false })
     }
