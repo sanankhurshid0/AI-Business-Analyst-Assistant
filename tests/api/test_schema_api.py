@@ -1,4 +1,5 @@
 """API tests for schema discovery."""
+import sqlite3
 
 from fastapi.testclient import TestClient
 
@@ -85,3 +86,87 @@ def test_unmigrated_database_gives_a_helpful_503(client: TestClient) -> None:
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "service_unavailable"
     assert "seeding" in response.json()["error"]["message"]
+
+
+def create_uploaded_database() -> bytes:
+    """Create a small SQLite database for connection-selection tests."""
+    connection = sqlite3.connect(":memory:")
+
+    try:
+        connection.execute(
+            "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO customers (id, name) VALUES (1, 'Test Customer')"
+        )
+        return connection.serialize()
+    finally:
+        connection.close()
+
+
+def upload_test_database(client: TestClient) -> str:
+    """Upload a test database and return its connection ID."""
+    response = client.post(
+        "/api/v1/databases/upload",
+        data={"name": "Test Customers"},
+        files={
+            "file": (
+                "customers.db",
+                create_uploaded_database(),
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert response.status_code == 201
+    return response.json()["connection_id"]
+
+
+def test_schema_endpoint_uses_selected_database(client: TestClient) -> None:
+    connection_id = upload_test_database(client)
+
+    response = client.get(
+        "/api/v1/schema",
+        params={"connection_id": connection_id},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["dialect"] == "sqlite"
+    assert [table["name"] for table in body["tables"]] == ["customers"]
+
+
+def test_schema_endpoint_rejects_unknown_connection(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/schema",
+        params={"connection_id": "unknown-connection"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_table_endpoint_uses_selected_database(client: TestClient) -> None:
+    connection_id = upload_test_database(client)
+
+    response = client.get(
+        "/api/v1/schema/tables/customers",
+        params={"connection_id": connection_id},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "customers"
+
+
+def test_table_sample_uses_selected_database(client: TestClient) -> None:
+    connection_id = upload_test_database(client)
+
+    response = client.get(
+        "/api/v1/schema/tables/customers/sample",
+        params={"connection_id": connection_id, "limit": 5},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["columns"] == ["id", "name"]
+    assert body["rows"] == [{"id": 1, "name": "Test Customer"}]

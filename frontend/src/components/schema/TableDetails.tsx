@@ -16,13 +16,18 @@ import type { RelationshipInfo, TableInfo } from '@/types/api'
 interface TableDetailsProps {
   table: TableInfo
   relationships: RelationshipInfo[]
+  connectionId?: string
 }
 
 function joinLabel(columns: string[]): string {
   return columns.join(', ')
 }
 
-export function TableDetails({ table, relationships }: TableDetailsProps) {
+export function TableDetails({
+  table,
+  relationships,
+  connectionId,
+}: TableDetailsProps) {
   const foreignKeyColumns = new Set(table.foreign_keys.flatMap((fk) => fk.columns))
   const referencedBy = relationships.filter(
     (r) => r.to_table === table.name && r.from_table !== table.name,
@@ -144,7 +149,7 @@ export function TableDetails({ table, relationships }: TableDetailsProps) {
           <CardTitle className="text-base">Sample rows</CardTitle>
         </CardHeader>
         <CardContent>
-          <SamplePreview table={table.name} />
+          <SamplePreview table={table.name} connectionId={connectionId} />
         </CardContent>
       </Card>
     </div>

@@ -86,12 +86,20 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+
 function stubBackend(schemaResponse: Response): void {
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string) => {
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+
+      if (url.includes('/api/v1/databases')) {
+        return Promise.resolve(jsonResponse([]))
+      }
+
       if (url.includes('/sample')) {
         const name = url.split('/tables/')[1]?.split('/')[0] ?? ''
+
         return Promise.resolve(
           jsonResponse({
             table: name,
@@ -101,6 +109,7 @@ function stubBackend(schemaResponse: Response): void {
           }),
         )
       }
+
       if (url.includes('/health')) {
         return Promise.resolve(
           jsonResponse({
@@ -114,10 +123,12 @@ function stubBackend(schemaResponse: Response): void {
           }),
         )
       }
+
       return Promise.resolve(schemaResponse)
     }),
   )
 }
+
 
 function renderAt(path: string) {
   return render(

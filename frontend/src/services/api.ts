@@ -89,6 +89,30 @@ export async function apiPost<T>(path: string, body: unknown, signal?: AbortSign
   return (await response.json()) as T
 }
 
+/** POST multipart form data and parse the JSON response. */
+export async function apiUpload<T>(
+  path: string,
+  body: FormData,
+  signal?: AbortSignal,
+): Promise<T> {
+  let response: Response
+
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method: 'POST',
+      signal,
+      headers: { Accept: 'application/json' },
+      body,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(0, 'network_error', 'Cannot reach the backend. Is it running?')
+  }
+
+  if (!response.ok) throw await parseError(response)
+  return (await response.json()) as T
+}
+
 /** PATCH a JSON body to the backend and parse the JSON response. Aborts are re-thrown untouched. */
 export async function apiPatch<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response

@@ -1,15 +1,65 @@
 
-import { Database, Table2 } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Database, Table2, Upload } from 'lucide-react'
 import { NavLink, useParams } from 'react-router-dom'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { TableDetails } from '@/components/schema/TableDetails'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useApiQuery } from '@/hooks/useApiQuery'
 import { useSchema } from '@/hooks/useSchema'
+import { toApiError } from '@/services/api'
+import { getDatabases, uploadDatabase } from '@/services/databaseService'
 import { cn } from '@/lib/utils'
 
 export function SchemaExplorerPage() {
   const { table: requested } = useParams()
-  const { data: schema, error, loading, reload } = useSchema()
+
+  const [connectionId, setConnectionId] = useState<string | undefined>()
+  const [databaseName, setDatabaseName] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | undefined>()
+  const [fileInputKey, setFileInputKey] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<ReturnType<typeof toApiError>>()
+
+  const databasesQuery = useApiQuery(
+    (signal) => getDatabases(signal),
+    [],
+  )
+
+  const {
+    data: schema,
+    error,
+    loading,
+    reload,
+  } = useSchema(connectionId)
+
+  async function handleUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!selectedFile || !databaseName.trim()) return
+
+    setUploading(true)
+    setUploadError(undefined)
+
+    try {
+      const database = await uploadDatabase(
+        selectedFile,
+        databaseName.trim(),
+      )
+
+      setConnectionId(database.connection_id)
+      setDatabaseName('')
+      setSelectedFile(undefined)
+      setFileInputKey((key) => key + 1)
+      databasesQuery.reload()
+    } catch (uploadFailure: unknown) {
+      setUploadError(toApiError(uploadFailure))
+    } finally {
+      setUploading(false)
+    }
+  }
 
   const selectedTable = schema
     ? requested
@@ -40,6 +90,100 @@ export function SchemaExplorerPage() {
               from the backend.
             </p>
           </div>
+        </div>
+
+        <div className="mt-5 grid gap-4 rounded-2xl border border-border bg-white p-4 lg:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="database-selector"
+              className="text-xs font-semibold"
+            >
+              Select database
+            </label>
+
+            <select
+              id="database-selector"
+              value={connectionId ?? ''}
+              onChange={(event) =>
+                setConnectionId(event.target.value || undefined)
+              }
+              disabled={databasesQuery.loading}
+              className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              <option value="">Default database</option>
+              {(databasesQuery.data ?? []).map((database) => (
+                <option
+                  key={database.connection_id}
+                  value={database.connection_id}
+                >
+                  {database.name} ({database.dialect})
+                </option>
+              ))}
+            </select>
+
+            {databasesQuery.error && (
+              <ErrorMessage
+                error={databasesQuery.error}
+                onRetry={databasesQuery.reload}
+              />
+            )}
+          </div>
+
+          <form
+            onSubmit={handleUpload}
+            className="flex flex-col gap-2"
+          >
+            <label className="text-xs font-semibold">
+              Upload SQLite database
+            </label>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                aria-label="Database name"
+                placeholder="Database name"
+                value={databaseName}
+                onChange={(event) => setDatabaseName(event.target.value)}
+                required
+                disabled={uploading}
+              />
+
+              <Input
+                key={fileInputKey}
+                aria-label="SQLite database file"
+                type="file"
+                accept=".db,.sqlite,.sqlite3"
+                className="h-10 sm:max-w-[220px]"
+                onChange={(event) =>
+                  setSelectedFile(event.target.files?.[0])
+                }
+                required
+                disabled={uploading}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={
+                  uploading ||
+                  !selectedFile ||
+                  !databaseName.trim()
+                }
+              >
+                <Upload className="size-4" />
+                {uploading ? 'Uploading...' : 'Upload database'}
+              </Button>
+
+              <span className="text-[11px] text-muted-foreground">
+                Supported: .db, .sqlite, .sqlite3
+              </span>
+            </div>
+
+            {uploadError && (
+              <ErrorMessage error={uploadError} />
+            )}
+          </form>
         </div>
 
         {schema && (
@@ -125,6 +269,7 @@ export function SchemaExplorerPage() {
                   <TableDetails
                     table={selectedTable}
                     relationships={schema.relationships}
+                    connectionId={connectionId}
                   />
                 ) : (
                   <div

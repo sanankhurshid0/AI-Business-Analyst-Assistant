@@ -11,9 +11,23 @@ import {
 import { useTableSample } from '@/hooks/useTableSample'
 import { formatCell } from '@/lib/format'
 
-/** The first few rows of a table, straight from the database. */
-export function SamplePreview({ table, limit = 5 }: { table: string; limit?: number }) {
-  const { data, error, loading, reload } = useTableSample(table, limit)
+interface SamplePreviewProps {
+  table: string
+  limit?: number
+  connectionId?: string
+}
+
+/** The first few rows of a table, straight from the selected database. */
+export function SamplePreview({
+  table,
+  limit = 5,
+  connectionId,
+}: SamplePreviewProps) {
+  const { data, error, loading, reload } = useTableSample(
+    table,
+    limit,
+    connectionId,
+  )
 
   if (loading) return <Skeleton className="h-32 w-full" aria-label="Loading sample rows" />
   if (error) return <ErrorMessage error={error} onRetry={reload} />

@@ -49,6 +49,12 @@ export interface DatabaseSchema {
   relationships: RelationshipInfo[]
 }
 
+export interface DatabaseConnectionInfo {
+  connection_id: string
+  name: string
+  dialect: string
+}
+
 export interface TablePreview {
   table: string
   columns: string[]
