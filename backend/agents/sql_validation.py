@@ -22,6 +22,7 @@ from backend.schemas.query_spec import QuerySpec
 from backend.schemas.schema_info import DatabaseSchema
 from backend.schemas.sql_validation import RetryAttempt, ValidatedSql
 from backend.sql_safety.ast_validator import parse_single_select
+from backend.sql_safety.dialects import to_sqlglot_dialect
 from backend.sql_safety.errors import SqlSafetyError, SqlValidationExhaustedError
 from backend.sql_safety.explain_validator import run_explain
 from backend.sql_safety.schema_validator import validate_schema
@@ -52,6 +53,7 @@ class SqlValidationPipeline:
                 ``max_retries`` retries) was rejected. ``details["attempts"]`` holds
                 the structured retry history.
         """
+        to_sqlglot_dialect(dialect)
         retries: list[RetryAttempt] = []
         previous_attempt: RetryAttempt | None = None
 

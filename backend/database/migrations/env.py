@@ -3,11 +3,11 @@
 The database URL is taken from, in order: the Alembic config (set by
 ``backend.database.migrate``), then the application settings (``DATABASE_URL``).
 """
-
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.engine import make_url
 
 from backend.config import get_settings
 from backend.models import Base
@@ -32,7 +32,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=url.startswith("sqlite"),
+        render_as_batch=make_url(url).get_backend_name() == "sqlite",
         compare_type=True,
     )
     with context.begin_transaction():

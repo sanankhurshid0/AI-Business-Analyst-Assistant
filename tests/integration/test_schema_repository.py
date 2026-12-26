@@ -157,3 +157,29 @@ def test_sample_rows_support_tables_not_defined_in_orm(empty_engine: Engine) -> 
     assert len(preview.rows) == 1
     assert preview.rows[0]["metric_name"] == "Revenue"
     assert preview.rows[0]["metric_value"] == 12500.50
+
+def test_sample_rows_support_tables_without_primary_keys(
+    empty_engine: Engine,
+) -> None:
+    with empty_engine.begin() as connection:
+        connection.exec_driver_sql(
+            """
+            CREATE TABLE metrics (
+                metric_name TEXT NOT NULL,
+                metric_value REAL
+            )
+            """
+        )
+        connection.exec_driver_sql(
+            """
+            INSERT INTO metrics (metric_name, metric_value)
+            VALUES ('Revenue', 12500.50)
+            """
+        )
+
+    preview = TableRepository(empty_engine).sample_rows("metrics", 5)
+
+    assert preview.table == "metrics"
+    assert preview.columns == ["metric_name", "metric_value"]
+    assert len(preview.rows) == 1
+    assert preview.rows[0]["metric_name"] == "Revenue"

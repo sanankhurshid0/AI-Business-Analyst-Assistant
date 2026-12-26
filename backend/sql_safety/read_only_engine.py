@@ -27,12 +27,14 @@ import time
 from typing import cast
 
 from sqlalchemy import Connection, Engine, create_engine, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import ConnectionPoolEntry
 
 from backend.database.engine import is_sqlite
 from backend.schemas.sql_execution import ExecutionResult
+from backend.sql_safety.dialects import to_sqlglot_dialect
 from backend.sql_safety.errors import SqlExecutionError, SqlExecutionTimeoutError
 
 _RESULT_ALIAS = "_sql_safety_limited"
@@ -49,6 +51,8 @@ def create_read_only_engine(database_url: str, *, echo: bool = False) -> Engine:
     safety layer — it does not replace the Checkpoint 8A statement allow-list,
     it backstops it.
     """
+    dialect = make_url(database_url).get_backend_name()
+    to_sqlglot_dialect(dialect)
     if is_sqlite(database_url):
         engine = create_engine(database_url, echo=echo, connect_args={"check_same_thread": False})
 
@@ -83,6 +87,7 @@ def execute_read_only(
         SqlExecutionError: the database rejected the statement, or any other
             execution failure occurred.
     """
+    to_sqlglot_dialect(engine.dialect.name)
     wrapped_sql = _wrap_with_limit(sql, row_limit=row_limit)
     started = time.perf_counter()
     try:

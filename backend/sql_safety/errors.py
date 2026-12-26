@@ -13,6 +13,10 @@ class SqlSafetyError(AppError):
     status_code = 400
     code = "sql_safety_error"
 
+class SqlUnsupportedDialectError(SqlSafetyError):
+    """The database dialect is not supported by the SQL safety pipeline."""
+
+    code = "sql_unsupported_dialect"
 
 class SqlSyntaxError(SqlSafetyError):
     """The generated text could not be parsed as SQL."""

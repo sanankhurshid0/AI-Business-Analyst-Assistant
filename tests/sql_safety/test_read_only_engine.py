@@ -1,3 +1,4 @@
+
 """Tests for read-only safe execution (Phase 8, Checkpoint 8E).
 
 These tests exercise ``create_read_only_engine`` and ``execute_read_only`` directly,
@@ -8,12 +9,17 @@ have caught it first.
 """
 
 import time
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.sql_safety.errors import SqlExecutionError, SqlExecutionTimeoutError
+from backend.sql_safety.errors import (
+    SqlExecutionError,
+    SqlExecutionTimeoutError,
+    SqlUnsupportedDialectError,
+)
 from backend.sql_safety.read_only_engine import create_read_only_engine, execute_read_only
 
 # -- Database-level read-only enforcement -------------------------------------------
@@ -59,6 +65,26 @@ def test_the_read_only_engine_is_independent_of_the_writable_one(empty_engine: E
         connection.execute(text("PRAGMA query_only")).scalar()  # writable engine is unaffected
     read_only = create_read_only_engine(_url(empty_engine))
     assert read_only is not empty_engine
+
+
+def test_unsupported_database_url_is_rejected_before_engine_creation() -> None:
+    with pytest.raises(SqlUnsupportedDialectError):
+        create_read_only_engine("mysql://user:password@localhost/test")
+
+
+def test_unsupported_execution_engine_is_rejected_before_connection() -> None:
+    engine = MagicMock()
+    engine.dialect.name = "mysql"
+
+    with pytest.raises(SqlUnsupportedDialectError):
+        execute_read_only(
+            "SELECT 1",
+            engine=engine,
+            row_limit=100,
+            timeout_seconds=10.0,
+        )
+
+    engine.connect.assert_not_called()
 
 
 # -- execute_read_only: normal results, empty results ---------------------------------
@@ -209,6 +235,7 @@ def test_a_database_error_unrelated_to_timeout_is_reported_as_an_execution_error
         )
 
     assert not isinstance(excinfo.value, SqlExecutionTimeoutError)
+
 
 def test_query_with_trailing_semicolon_executes_with_row_limit(seeded_engine: Engine) -> None:
     read_only = create_read_only_engine(_url(seeded_engine))

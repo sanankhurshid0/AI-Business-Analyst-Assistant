@@ -3,7 +3,7 @@
 import pytest
 from sqlalchemy import Engine
 
-from backend.sql_safety.errors import SqlExplainError
+from backend.sql_safety.errors import SqlExplainError, SqlUnsupportedDialectError
 from backend.sql_safety.explain_validator import _explain_sql, run_explain
 
 # -- Dialect-specific EXPLAIN syntax ----------------------------------------------
@@ -17,8 +17,10 @@ def test_postgresql_uses_plain_explain() -> None:
     assert _explain_sql("SELECT 1", dialect="postgresql") == "EXPLAIN SELECT 1"
 
 
-def test_an_unrecognized_dialect_falls_back_to_plain_explain() -> None:
-    assert _explain_sql("SELECT 1", dialect="mysql") == "EXPLAIN SELECT 1"
+@pytest.mark.parametrize("dialect", ["mysql", "oracle", "mssql"])
+def test_unsupported_dialects_are_rejected(dialect: str) -> None:
+    with pytest.raises(SqlUnsupportedDialectError):
+        _explain_sql("SELECT 1", dialect=dialect)
 
 
 # -- Against the real, migrated (but empty) database -----------------------------

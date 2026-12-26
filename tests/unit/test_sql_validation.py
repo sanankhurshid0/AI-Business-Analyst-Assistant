@@ -12,7 +12,10 @@ from backend.schemas.query_spec import QuerySpec
 from backend.schemas.schema_info import DatabaseSchema
 from backend.schemas.sql_generation import SqlGeneration
 from backend.schemas.sql_validation import RetryAttempt, ValidatedSql
-from backend.sql_safety.errors import SqlValidationExhaustedError
+from backend.sql_safety.errors import (
+    SqlUnsupportedDialectError,
+    SqlValidationExhaustedError,
+)
 from tests.fakes import ScriptedProvider
 
 # -- Schemas -----------------------------------------------------------------------
@@ -174,3 +177,23 @@ async def test_unparseable_sql_is_also_retried(empty_engine: Engine) -> None:
 
     assert result.sql == good.sql
     assert result.retries[0].error_code == "sql_syntax_error"
+
+
+async def test_unsupported_dialect_is_rejected_before_sql_generation(
+    empty_engine: Engine,
+) -> None:
+    provider = ScriptedProvider([])
+    pipeline = SqlValidationPipeline(SqlGenerator(provider), engine=empty_engine, max_retries=3)
+
+    with pytest.raises(SqlUnsupportedDialectError) as excinfo:
+        await pipeline.run(
+            "Show total revenue",
+            QuerySpec(metric="revenue"),
+            dialect="mysql",
+            today="2026-08-31",
+            schema_text="TABLE sales ...",
+            schema=_schema(empty_engine),
+        )
+
+    assert excinfo.value.code == "sql_unsupported_dialect"
+    assert provider.calls == 0

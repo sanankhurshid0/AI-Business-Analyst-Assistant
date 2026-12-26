@@ -16,6 +16,7 @@ a generated query can easily contain, in a time literal such as ``'12:30:00'``.
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.sql_safety.dialects import to_sqlglot_dialect
 from backend.sql_safety.errors import SqlExplainError
 
 
@@ -34,9 +35,16 @@ def run_explain(sql: str, *, engine: Engine) -> None:
         raise SqlExplainError(f"The database rejected the generated SQL: {exc}") from exc
 
 
+
 def _explain_sql(sql: str, *, dialect: str) -> str:
-    """Build the dialect-appropriate ``EXPLAIN`` form of ``sql``."""
+    """Build the dialect-appropriate EXPLAIN form of sql."""
+    to_sqlglot_dialect(dialect)
+
     if dialect == "sqlite":
         return f"EXPLAIN QUERY PLAN {sql}"
-    # Postgres, and anything else, uses the common SQL EXPLAIN syntax.
-    return f"EXPLAIN {sql}"
+
+    if dialect == "postgresql":
+        return f"EXPLAIN {sql}"
+
+    # Defensive guard: supported dialects are explicitly handled above.
+    raise AssertionError(f"Unhandled supported dialect: {dialect}")
